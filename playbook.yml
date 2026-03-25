@@ -1,0 +1,122 @@
+---
+- name: DOCKER
+  hosts: app
+  become: true
+  tasks:
+#в документации docker указано что сначала нужно удалить старые версии во избежание конфликтов, но в рамках автоматизации не думаю что это целесообразно
+  - name: for ubuntu
+#блок для разделения задач для vm3 и vm2 - так удобнее вносить правки для машины,которую тестирую сейчас
+    block: 
+     - name: для убунты согласно docs.docker сначала нужно установить это
+       apt:
+        name:
+          - apt-transport-https
+          - ca-certificates
+          - curl
+        state: present
+     - name: нужен gpg-ключ
+       apt_key:
+          url: https://download.docker.com/linux/ubuntu/gpg
+          state: present
+     - name: добавляем репо
+       apt_repository:
+          repo: deb https://download.docker.com/linux/ubuntu/ {{ ansible_distribution_release }} stable 
+          state: present
+#дальше docs.docker написано, что нужно установить приложение. судя по гуглу - лучше docker-ce
+     - name: docker-se
+       apt: 
+          name: docker-ce
+          state: present
+     - name: docker-пуск
+       service:
+          name: docker
+          state: started
+          enabled: yes
+    when: ansible_pkg_mgr == 'apt'
+#в задании ВМ должна быть Centos8, но яндекс клауд такого больше не предлагает. ВМ CentOS Stream 8
+  - name:  f0r Centos Stream 8
+    block:
+#у сентос проблемы с mirror,поэтому ничего не скачивалось. действия ниже: методы 1000 проб и ошибок
+     - name: получаем файлы репозитория для использования цикла дальше
+       find:
+          path: /etc/yum.repos.d/
+          pattern: "CentOS-*.repo"
+          file_type: file
+       register: repo
+     - name: комментим умерший mirrorlist
+       replace:
+          path: "{{ item.path }}"
+          regexp: '^mirrorlist='
+          replace: '#mirrorlist='
+       loop: "{{ repo.files }}"
+     - name: c помощью это же цикла меняем mirror.centos на живой vault для возмоности скачивания
+       replace:
+          path: "{{ item.path }}"
+          regexp: '^#baseurl=http://mirror.centos.org'
+          replace: 'baseurl=http://vault.centos.org'
+       loop: "{{ repo.files }}"   
+     - name: чистка кеш dnf
+       command:
+          cmd: dnf clean all
+     - name: epel-release repo для скачиваний
+       dnf:
+          name: epel-release
+          state: present
+     - name: обновить кеш dnf
+       dnf: 
+          update_cache: yes
+     - name: пакеты для docker
+       dnf: 
+          name:
+          - dnf-utils
+          - device-mapper-persistent-data
+          - lvm2
+          state: present
+     - name: репо для centos, прелюдия
+       command: yum-config-manager --enable extras
+     - name: репо для centos, интерлюдия
+       yum_repository:
+          name: docker-ce
+          description: Docker CE Stable - $basearch
+          baseurl: https://download.docker.com/linux/centos/8/$basearch/stable
+          gpgcheck: yes
+          gpgkey: https://download.docker.com/linux/centos/gpg
+          enabled: yes
+     - name: docker-se
+       dnf: 
+          name: docker-ce
+          state: latest
+     - name: docker-on
+       service: 
+          name: docker
+          state: started
+          enabled: yes
+    when: ansible_pkg_mgr != 'apt'
+#теги ввела для отладки. после сотой тысячи раз
+    tags: ['docker']
+ 
+- name: POSTGRE
+  hosts: database
+  become: true
+  tasks:
+   - name: post_key
+     apt_key:
+       url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
+       state: present 
+   - name: postgre_repo
+     apt_repository:
+       repo: deb http://apt.postgresql.org/pub/repos/apt/ focal-pgdg main
+       state: present
+       filename: 'pgdg'
+       update_cache: no
+   - name: установка
+     apt:
+       name: "postgresql-{{ version }}"
+       state: present
+   - name: post-start
+     service:
+       name: "postgresql@{{ version }}-main"
+       state: started
+       enabled: yes
+   tags: ['post']
+

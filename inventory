@@ -1,0 +1,10 @@
+[app]
+vm2 ansible_host=158.160.238.113 ansuble_user=a_user
+vm3 ansible_host=158.160.243.98 ansible_user=a_user
+[database]
+vm1 ansible_host=158.160.211.248 ansible_user=a_user ansible_ssh_private_key_file=~/.ssh/id_rsa_vm1
+[web]
+vm1 ansible_host=158.160.211.248 ansible_user=a_user ansible_ssh_private_key_file=~/.ssh/id_rsa_vm1
+[database:vars]
+version=12
+directory=/var/lib/postgresql/12/main
